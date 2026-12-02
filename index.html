@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TapFind – prototipo NFC</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--ink:#14213d;--mute:#5c6b80;--pri:#00539f;--ok:#1b7f3b;--ko:#b3261e;--line:#d9dee7}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1520;--card:#182131;--ink:#e8edf5;--mute:#9aa7ba;--pri:#5aa7ff;--ok:#5fd07f;--ko:#ff8a80;--line:#2a3547}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:var(--pri);color:#fff;padding:12px 16px}header h1{margin:0;font-size:1.2rem}header small{opacity:.85}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+nav button{flex:0 0 auto}
+main{padding:16px;max-width:640px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--pri);color:#fff;border-color:var(--pri)}button.on{outline:2px solid var(--pri)}
+input,select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);width:100%;background:var(--bg);color:var(--ink)}
+label{display:block;margin:8px 0 4px;color:var(--mute);font-size:.9rem}
+.big{font-size:1.6rem;font-weight:700}.ok{color:var(--ok)}.ko{color:var(--ko)}.mute{color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
+.hide{display:none}#status{min-height:1.4em}
+</style>
+</head>
+<body>
+<header><h1>TapFind</h1><small>Localización frugal por NFC · prototipo para mini-piloto (Grupo 1 · TEyON UPM)</small></header>
+<nav id="tabs">
+  <button data-t="ubicar" class="on">1 · Ubicar</button>
+  <button data-t="buscar">2 · Buscar/Recoger</button>
+  <button data-t="mover">3 · Mover</button>
+  <button data-t="grabar">Grabar etiquetas</button>
+  <button data-t="metricas">Métricas</button>
+</nav>
+<main>
+  <div class="card"><div id="nfcinfo" class="mute"></div><div id="status"></div></div>
+
+  <section id="ubicar" class="card">
+    <h2>Ubicar (put-away)</h2>
+    <p class="mute">1) Escribe o escanea el producto · 2) Acerca el móvil a la etiqueta NFC del hueco.</p>
+    <label>Producto (SKU / referencia)</label><input id="u_item" placeholder="p. ej. TORN-M8-50">
+    <div class="row" style="margin-top:10px"><button class="pri" id="u_go">Tocar hueco NFC</button><button id="u_man">Hueco manual</button></div>
+  </section>
+
+  <section id="buscar" class="card hide">
+    <h2>Buscar y recoger (picking)</h2>
+    <label>Producto</label><input id="b_item" list="items" placeholder="Empieza a escribir…"><datalist id="items"></datalist>
+    <div class="row" style="margin-top:10px"><button class="pri" id="b_go">Buscar</button></div>
+    <div id="b_res" class="hide" style="margin-top:12px">
+      <div class="mute">Está en</div><div class="big" id="b_loc"></div><div class="mute" id="b_when"></div>
+      <div class="row" style="margin-top:10px"><button class="pri" id="b_conf">Confirmar tocando el hueco</button><button id="b_conf_man">Confirmar manual</button></div>
+      <div id="b_out" class="big" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <section id="mover" class="card hide">
+    <h2>Mover producto</h2>
+    <label>Producto</label><input id="m_item" list="items">
+    <div class="row" style="margin-top:10px"><button class="pri" id="m_go">Tocar hueco de destino</button><button id="m_man">Destino manual</button></div>
+  </section>
+
+  <section id="grabar" class="card hide">
+    <h2>Grabar etiquetas de hueco</h2>
+    <p class="mute">Formato del código: ZONA-PASILLO-NIVEL-HUECO (p. ej. A-02-3-04). La etiqueta solo guarda el código (sin datos personales); la información vive en la app.</p>
+    <label>Código de hueco</label><input id="g_code" placeholder="A-01-1-01">
+    <div class="row" style="margin-top:10px"><button class="pri" id="g_go">Escribir en etiqueta</button><button id="g_next">Siguiente nº</button></div>
+    <label style="margin-top:12px"><input type="checkbox" id="g_lock" style="width:auto"> Bloquear la etiqueta tras escribir (irreversible; recomendado en producción)</label>
+  </section>
+
+  <section id="metricas" class="card hide">
+    <h2>Métricas del piloto</h2>
+    <p class="mute">Cada tarea registra tiempo (desde que se pulsa el botón hasta la lectura), resultado y método. Valoración de facilidad: escala SEQ 1–7.</p>
+    <label>Participante</label><input id="p_name" placeholder="P1, P2… (sin nombres reales)">
+    <label>Facilidad de la última tarea (1 = muy difícil · 7 = muy fácil)</label>
+    <select id="p_seq"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
+    <div id="m_sum" style="margin:12px 0"></div>
+    <div class="row"><button class="pri" id="x_csv">Exportar CSV</button><button id="x_reset">Borrar datos</button></div>
+    <div style="overflow-x:auto;margin-top:12px"><table id="m_tab"></table></div>
+  </section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const K='tapfind_v1';
+let db={loc:{},events:[]};
+try{db=JSON.parse(localStorage.getItem(K))||db}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}refresh()};
+const hasNFC='NDEFReader' in window;
+$('#nfcinfo').textContent=hasNFC?'NFC disponible (Web NFC · Chrome Android).':'NFC web no disponible en este navegador: usa los botones "manual" (modo QR/teclado). En iPhone se requiere app nativa (Core NFC).';
+const st=(t,c='')=>{$('#status').className=c;$('#status').textContent=t};
+const norm=s=>(s||'').trim().toUpperCase();
+
+let ctrl=null;
+async function readTag(){
+  if(!hasNFC) throw new Error('sin NFC');
+  if(ctrl) ctrl.abort();
+  ctrl=new AbortController();
+  const r=new NDEFReader();
+  await r.scan({signal:ctrl.signal});
+  return new Promise((res,rej)=>{
+    r.onreadingerror=()=>rej(new Error('No se pudo leer la etiqueta'));
+    r.onreading=ev=>{
+      let code='';
+      for(const rec of ev.message.records){
+        if(rec.recordType==='text'){code=new TextDecoder(rec.encoding||'utf-8').decode(rec.data)}
+        else if(rec.recordType==='url'){code=new TextDecoder().decode(rec.data).split('loc=').pop()}
+      }
+      ctrl.abort();ctrl=null;
+      res({code:norm(code)||('UID:'+ev.serialNumber),uid:ev.serialNumber});
+    };
+  });
+}
+async function getLoc(manual){
+  if(manual||!hasNFC){const v=prompt('Código del hueco (o lectura QR):');if(!v)throw new Error('cancelado');return {code:norm(v),uid:'manual'}}
+  st('Acerca el móvil a la etiqueta del hueco…');
+  return readTag();
+}
+function log(type,item,loc,extra={}){
+  db.events.push(Object.assign({ts:new Date().toISOString(),type,item,loc,participant:$('#p_name').value||'',seq:''},extra));
+}
+async function putaway(manual){
+  const item=norm($('#u_item').value); if(!item) return st('Indica el producto','ko');
+  const t0=performance.now();
+  try{const l=await getLoc(manual);const ms=Math.round(performance.now()-t0);
+    db.loc[item]={loc:l.code,ts:new Date().toISOString()};log('UBICAR',item,l.code,{ms,ok:1,method:manual||!hasNFC?'manual':'nfc'});save();
+    st(`✔ ${item} → ${l.code} (${(ms/1000).toFixed(1)} s)`,'ok');$('#u_item').value='';
+  }catch(e){st(e.message,'ko')}
+}
+let pickT0=0;
+function search(){
+  const item=norm($('#b_item').value);const r=db.loc[item];
+  $('#b_res').classList.remove('hide');$('#b_out').textContent='';
+  if(!r){$('#b_loc').textContent='Sin ubicación registrada';$('#b_when').textContent='';return}
+  $('#b_loc').textContent=r.loc;$('#b_when').textContent='Registrado: '+new Date(r.ts).toLocaleString('es-ES');pickT0=performance.now();
+}
+async function confirmPick(manual){
+  const item=norm($('#b_item').value);const r=db.loc[item];if(!r)return;
+  try{const l=await getLoc(manual);const ms=Math.round(performance.now()-pickT0);const ok=l.code===r.loc?1:0;
+    log('RECOGER',item,l.code,{ms,ok,expected:r.loc,method:manual||!hasNFC?'manual':'nfc'});save();
+    $('#b_out').className='big '+(ok?'ok':'ko');$('#b_out').textContent=ok?'✔ Hueco correcto':'✖ Hueco equivocado: debía ser '+r.loc;
+    if(navigator.vibrate)navigator.vibrate(ok?80:[200,100,200]);st('');
+  }catch(e){st(e.message,'ko')}
+}
+async function move(manual){
+  const item=norm($('#m_item').value);if(!item)return st('Indica el producto','ko');
+  const from=(db.loc[item]||{}).loc||'?';const t0=performance.now();
+  try{const l=await getLoc(manual);const ms=Math.round(performance.now()-t0);db.loc[item]={loc:l.code,ts:new Date().toISOString()};
+    log('MOVER',item,l.code,{ms,ok:1,from,method:manual||!hasNFC?'manual':'nfc'});save();st(`✔ ${item}: ${from} → ${l.code}`,'ok');
+  }catch(e){st(e.message,'ko')}
+}
+async function writeTag(){
+  const code=norm($('#g_code').value);if(!code)return st('Indica el código','ko');
+  if(!hasNFC)return st('Grabación NFC no disponible: imprime el código como QR/texto','ko');
+  try{const w=new NDEFReader();st('Acerca la etiqueta para escribir '+code+'…');
+    await w.write({records:[{recordType:'text',lang:'es',data:code}]});
+    if($('#g_lock').checked&&w.makeReadOnly){await w.makeReadOnly()}
+    st('✔ Etiqueta grabada: '+code,'ok');
+  }catch(e){st('Error al grabar: '+e.message,'ko')}
+}
+function nextCode(){const c=norm($('#g_code').value)||'A-01-1-00';const p=c.split('-');const n=parseInt(p[p.length-1]||'0',10)+1;p[p.length-1]=String(n).padStart(2,'0');$('#g_code').value=p.join('-')}
+function refresh(){
+  $('#items').innerHTML=Object.keys(db.loc).map(k=>`<option value="${k}">`).join('');
+  const ev=db.events;const by={};
+  ev.forEach(e=>{const k=e.type+' · '+e.method;(by[k]=by[k]||[]).push(e)});
+  $('#m_sum').innerHTML=Object.entries(by).map(([k,a])=>{const t=a.reduce((s,e)=>s+e.ms,0)/a.length/1000;const err=a.filter(e=>!e.ok).length;
+    return `<div><b>${k}</b>: ${a.length} tareas · tiempo medio ${t.toFixed(1)} s · errores ${err} (${(100*err/a.length).toFixed(0)} %)</div>`}).join('')||'<span class="mute">Sin datos aún</span>';
+  $('#m_tab').innerHTML='<tr><th>Hora</th><th>Tipo</th><th>Producto</th><th>Hueco</th><th>s</th><th>OK</th><th>SEQ</th></tr>'+
+    ev.slice(-30).reverse().map(e=>`<tr><td>${e.ts.slice(11,19)}</td><td>${e.type}</td><td>${e.item}</td><td>${e.loc}</td><td>${(e.ms/1000).toFixed(1)}</td><td>${e.ok?'✔':'✖'}</td><td>${e.seq}</td></tr>`).join('');
+}
+$('#p_seq').onchange=()=>{const e=db.events[db.events.length-1];if(e){e.seq=$('#p_seq').value;save()}};
+function csv(){
+  const cols=['ts','participant','type','method','item','loc','expected','from','ms','ok','seq'];
+  const rows=[cols.join(';')].concat(db.events.map(e=>cols.map(c=>e[c]??'').join(';')));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.join('\n')],{type:'text/csv'}));a.download='tapfind_piloto.csv';a.click();
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('main section').forEach(s=>s.classList.toggle('hide',s.id!==b.dataset.t));st('')});
+$('#u_go').onclick=()=>putaway(false);$('#u_man').onclick=()=>putaway(true);
+$('#b_go').onclick=search;$('#b_conf').onclick=()=>confirmPick(false);$('#b_conf_man').onclick=()=>confirmPick(true);
+$('#m_go').onclick=()=>move(false);$('#m_man').onclick=()=>move(true);
+$('#g_go').onclick=writeTag;$('#g_next').onclick=nextCode;
+$('#x_csv').onclick=csv;$('#x_reset').onclick=()=>{if(confirm('¿Borrar todos los datos del piloto?')){db={loc:{},events:[]};save()}};
+refresh();
+</script>
+</body>
+</html>
